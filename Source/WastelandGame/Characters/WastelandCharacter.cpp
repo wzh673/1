@@ -6,6 +6,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
 
 AWastelandCharacter::AWastelandCharacter()
 {
@@ -26,7 +27,7 @@ AWastelandCharacter::AWastelandCharacter()
 
     CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
     CameraBoom->SetupAttachment(RootComponent);
-    CameraBoom->TargetArmLength = 360.0f;
+    CameraBoom->TargetArmLength = DefaultCameraArmLength;
     CameraBoom->SocketOffset = FVector(0.0f, 65.0f, 70.0f);
     CameraBoom->bUsePawnControlRotation = true;
 
@@ -38,6 +39,8 @@ AWastelandCharacter::AWastelandCharacter()
 void AWastelandCharacter::BeginPlay()
 {
     Super::BeginPlay();
+    MagazineAmmo = FMath::Clamp(MagazineAmmo, 0, MagazineCapacity);
+    ReserveAmmo = FMath::Max(0, ReserveAmmo);
 }
 
 void AWastelandCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -54,6 +57,9 @@ void AWastelandCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
     PlayerInputComponent->BindAction(TEXT("Sprint"), IE_Pressed, this, &AWastelandCharacter::StartSprint);
     PlayerInputComponent->BindAction(TEXT("Sprint"), IE_Released, this, &AWastelandCharacter::StopSprint);
     PlayerInputComponent->BindAction(TEXT("Fire"), IE_Pressed, this, &AWastelandCharacter::Fire);
+    PlayerInputComponent->BindAction(TEXT("Reload"), IE_Pressed, this, &AWastelandCharacter::ReloadWeapon);
+    PlayerInputComponent->BindAction(TEXT("Aim"), IE_Pressed, this, &AWastelandCharacter::StartAim);
+    PlayerInputComponent->BindAction(TEXT("Aim"), IE_Released, this, &AWastelandCharacter::StopAim);
 }
 
 void AWastelandCharacter::MoveForward(float Value)
@@ -86,17 +92,78 @@ void AWastelandCharacter::LookUp(float Value)
 
 void AWastelandCharacter::StartSprint()
 {
-    GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+    bWantsToSprint = true;
+    if (!bIsAiming && !bIsReloading)
+    {
+        GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+    }
 }
 
 void AWastelandCharacter::StopSprint()
 {
+    bWantsToSprint = false;
+    GetCharacterMovement()->MaxWalkSpeed = bIsAiming ? AimWalkSpeed : WalkSpeed;
+}
+
+void AWastelandCharacter::StartAim()
+{
+    if (bIsReloading)
+    {
+        return;
+    }
+
+    bIsAiming = true;
+    bWantsToSprint = false;
+    GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
+    CameraBoom->TargetArmLength = AimCameraArmLength;
+}
+
+void AWastelandCharacter::StopAim()
+{
+    bIsAiming = false;
+    GetCharacterMovement()->MaxWalkSpeed = bWantsToSprint ? SprintSpeed : WalkSpeed;
+    CameraBoom->TargetArmLength = DefaultCameraArmLength;
+}
+
+void AWastelandCharacter::ReloadWeapon()
+{
+    if (bIsReloading || MagazineAmmo >= MagazineCapacity || ReserveAmmo <= 0 || !GetWorld())
+    {
+        return;
+    }
+
+    bIsReloading = true;
     GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+    GetWorldTimerManager().SetTimer(
+        ReloadTimerHandle, this, &AWastelandCharacter::FinishReload,
+        ReloadDuration, false);
+}
+
+void AWastelandCharacter::FinishReload()
+{
+    const int32 NeededAmmo = MagazineCapacity - MagazineAmmo;
+    const int32 AmmoToLoad = FMath::Min(NeededAmmo, ReserveAmmo);
+    MagazineAmmo += AmmoToLoad;
+    ReserveAmmo -= AmmoToLoad;
+    bIsReloading = false;
+
+    if (bIsAiming)
+    {
+        GetCharacterMovement()->MaxWalkSpeed = AimWalkSpeed;
+    }
+    else if (bWantsToSprint)
+    {
+        GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+    }
+    else
+    {
+        GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+    }
 }
 
 void AWastelandCharacter::Fire()
 {
-    if (!Controller || !GetWorld())
+    if (!Controller || !GetWorld() || bIsReloading || MagazineAmmo <= 0)
     {
         return;
     }
@@ -107,6 +174,7 @@ void AWastelandCharacter::Fire()
         return;
     }
     LastFireTime = Now;
+    --MagazineAmmo;
 
     FVector ViewLocation;
     FRotator ViewRotation;
@@ -126,12 +194,7 @@ void AWastelandCharacter::Fire()
     if (bHit && Hit.GetActor())
     {
         UGameplayStatics::ApplyPointDamage(
-            Hit.GetActor(),
-            WeaponDamage,
-            ViewRotation.Vector(),
-            Hit,
-            Controller,
-            this,
-            UDamageType::StaticClass());
+            Hit.GetActor(), WeaponDamage, ViewRotation.Vector(), Hit,
+            Controller, this, UDamageType::StaticClass());
     }
 }
