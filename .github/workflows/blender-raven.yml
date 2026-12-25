@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "Art/Blender/Raven/**"
+      - "Art/Blender/**"
       - ".github/workflows/blender-raven.yml"
 
 permissions:
@@ -45,6 +45,14 @@ jobs:
           blender --background "$BLEND_FILE" --python Art/Blender/Raven/rig_and_export_raven.py
           test -s Art/Blender/Raven/Raven_Exports/Raven_Rigged_Blockout.fbx
 
+      - name: Generate post-apocalyptic environment scene
+        run: |
+          mkdir -p Art/Blender/Environment/Scene_Exports
+          blender --background --factory-startup --python Art/Blender/Environment/build_wasteland_scene.py
+          test -s Art/Blender/Environment/Scene_Exports/Wasteland_Ruined_Street.blend
+          test -s Art/Blender/Environment/Scene_Exports/Wasteland_Ruined_Street.fbx
+          test -s Art/Blender/Environment/Scene_Exports/Wasteland_Street_Preview.png
+
       - name: Collect build outputs
         if: always()
         run: |
@@ -60,6 +68,7 @@ jobs:
           name: raven-blender-build
           path: |
             Art/Blender/Raven/Raven_Exports/
+            Art/Blender/Environment/Scene_Exports/
             build-report/
           if-no-files-found: warn
           retention-days: 14
