@@ -21,18 +21,21 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
           blender --version
 
       - name: Generate Raven blockout
         run: |
+          export PYTHONPATH=/usr/lib/python3/dist-packages:${PYTHONPATH:-}
           blender --background --factory-startup --python Art/Blender/Raven/build_raven_blender.py
 
       - name: Build prototype skeleton and export Unreal FBX
         run: |
           BLEND_FILE="Art/Blender/Raven/Raven_Exports/Raven_Character_Blockout.blend"
           test -f "$BLEND_FILE"
+          export PYTHONPATH=/usr/lib/python3/dist-packages:${PYTHONPATH:-}
           blender --background "$BLEND_FILE" --python Art/Blender/Raven/rig_and_export_raven.py
+          test -s Art/Blender/Raven/Raven_Exports/Raven_Rigged_Blockout.fbx
 
       - name: Collect build outputs
         if: always()
