@@ -1,0 +1,54 @@
+name: Build Raven Blender Assets
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Art/Blender/Raven/**"
+      - ".github/workflows/blender-raven.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-raven:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+
+      - name: Generate Raven blockout
+        run: |
+          blender --background --factory-startup --python Art/Blender/Raven/build_raven_blender.py
+
+      - name: Build prototype skeleton and export Unreal FBX
+        run: |
+          BLEND_FILE="Art/Blender/Raven/Raven_Exports/Raven_Character_Blockout.blend"
+          test -f "$BLEND_FILE"
+          blender --background "$BLEND_FILE" --python Art/Blender/Raven/rig_and_export_raven.py
+
+      - name: Collect build outputs
+        if: always()
+        run: |
+          mkdir -p build-report
+          blender --version > build-report/blender-version.txt 2>&1 || true
+          find Art/Blender/Raven -type f \( -name "*.blend" -o -name "*.fbx" -o -name "*.glb" -o -name "*.png" \) -print > build-report/generated-files.txt
+          find Art/Blender/Raven -type f -name "*.log" -print
+
+      - name: Upload Raven model artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raven-blender-build
+          path: |
+            Art/Blender/Raven/Raven_Exports/
+            build-report/
+          if-no-files-found: warn
+          retention-days: 14
