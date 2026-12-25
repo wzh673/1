@@ -5,7 +5,7 @@ from mathutils import Vector
 # Blender 3.6+ / 4.x / 5.x. Run from Blender's Scripting workspace.
 # Front of character is -Y; feet at Z=0.
 
-bpy.ops.object.select_all(action='SELECT)
+bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 
 def material(name, color, metal=0.0, rough=0.7):
