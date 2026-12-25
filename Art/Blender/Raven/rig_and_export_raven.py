@@ -97,7 +97,7 @@ for obj in list(bpy.context.scene.objects):
 # Set rest pose and select rig + character for export.
 bpy.context.scene.unit_settings.system = "METRIC"
 bpy.context.scene.unit_settings.scale_length = 1.0
-out_dir = os.path.join(os.path.dirname(bpy.data.filepath), "Raven_Exports")
+out_dir = os.path.dirname(bpy.data.filepath)  # Keep exports beside the input .blend; avoid nested Raven_Exports folders
 os.makedirs(out_dir, exist_ok=True)
 
 bpy.ops.object.select_all(action="DESELECT")
